@@ -157,9 +157,11 @@ NSString* json(id object) {
         NSDictionary* options =
             [args[@"options"] isKindOfClass:NSDictionary.class] ? args[@"options"] : @{};
         BOOL folder = [options[@"directory"] boolValue];
-        UTType* iso = [UTType typeWithFilenameExtension:@"iso"];
+        // Any file can be chosen: iOS types a disc image as public.iso-image only for some
+        // providers and names (iCloud, Google Drive and .ISO/.bin files otherwise came up
+        // greyed out). The importer identifies the disc and explains a wrong one.
         UIDocumentPickerViewController* picker = [[UIDocumentPickerViewController alloc]
-            initForOpeningContentTypes:@[folder ? UTTypeFolder : (iso ?: UTTypeData)]
+            initForOpeningContentTypes:@[folder ? UTTypeFolder : UTTypeItem]
                                 asCopy:NO];
         picker.delegate = self;
         [self.owner presentViewController:picker animated:YES completion:nil];
