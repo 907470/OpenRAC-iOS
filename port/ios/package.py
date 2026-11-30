@@ -46,7 +46,12 @@ notice_files = {"launcher/THIRD_PARTY_NOTICES.md", "port/game/common/fonts/OFL-I
 for engine in json.loads((build / "ios-bundle.json").read_text())["engines"]:
     notice_files.add(f"games/{engine['game']}/THIRD_PARTY_NOTICES.md")
     notice_files.add(f"games/{engine['game']}/{engine['version']}/THIRD_PARTY_NOTICES.md")
+    notice_files.add(f"games/{engine['game']}/decomp/THIRD_PARTY_NOTICES.md")
+    notice_files.add(f"games/{engine['game']}/decomp/LICENSE")
 for relative in sorted(notice_files):
+    # Not every game keeps each of these (Going Commando's notices are in its decomp): copy those present.
+    if not (root / relative).is_file():
+        continue
     target = notices / relative
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(root / relative, target)
