@@ -1,0 +1,12 @@
+{
+  "rac1-ntsc": {
+    "key": "rac1/ntsc",
+    "importer": "rac1",
+    "readyFile": "port/ntsc/level_00/manifest.json"
+  },
+  "rac2-ntsc": {
+    "key": "rac2/ntsc",
+    "importer": "rac2",
+    "readyFile": "port/ntsc/levels-21.json"
+  }
+}

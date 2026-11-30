@@ -1,0 +1,6 @@
+{
+  "about": "The OpenRAC mod SDK this mod builds against: tools/fetch_sdk.py downloads it into .sdk/ and checks its SHA-256 (the first fetch fills it in from the release: commit it); CMakeLists.txt finds it there.",
+  "version": "dev",
+  "url": "",
+  "sha256": ""
+}

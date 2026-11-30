@@ -1,0 +1,112 @@
+# Going Commando (rac2-ntsc, USA v1.01) for iPhone and iPad, as an .ipa to sideload.
+# No disc is needed to build: rac2's code is all C (port/game/rac2-ntsc/README.md). The app is
+# signed ad hoc; SideStore, AltStore, Sideloadly or LiveContainer re-sign it with your Apple ID.
+# The player's own disc is prepared on the device (port/ios/importers/rac2.py).
+name: ios-rac2
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [rac2-ios]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-rac2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      OPENRAC_HOSTGEN_NO_DISC: "1"
+      OPENRAC_BUILD_LOG: brief
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      MOLTENVK_URL: https://github.com/KhronosGroup/MoltenVK/releases/download/v1.4.2/MoltenVK-all.tar
+      PYTHON_APPLE: https://github.com/beeware/Python-Apple-support/releases/download/3.14-b14/Python-3.14-iOS-support.b14.tar.gz
+      PYTHON_APPLE_SHA256: 703ff822529f46edcbcd8b88096b2544f6990f3109ad38b4b4b61bb489a7c1ee
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Going Commando's decomp, with OpenRAC's patches
+        run: |
+          git -c core.autocrlf=false submodule update --init --depth 1 games/rac2/decomp
+          python3 tools/sources.py apply rac2/ntsc
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: CMake, Ninja and ccache
+        run: |
+          for tool in cmake ninja ccache; do command -v "$tool" >/dev/null || brew install "$tool"; done
+          cmake --version | head -1
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ccache
+          key: ccache-ios-rac2-${{ github.sha }}
+          restore-keys: ccache-ios-rac2-
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --global --force corepack@0.36.0 && corepack enable
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: MoltenVK and Python for iOS
+        run: |
+          mkdir -p "$RUNNER_TEMP/deps" && cd "$RUNNER_TEMP/deps"
+          curl -sSfL --retry 5 -o moltenvk.tar "$MOLTENVK_URL"
+          tar -xf moltenvk.tar
+          mvk=$(find "$PWD" -path '*dynamic/MoltenVK.xcframework/ios-arm64/MoltenVK.framework' -type d | head -1)
+          [ -f "$mvk/MoltenVK" ] || { echo "::error::no dynamic iOS MoltenVK.framework in $MOLTENVK_URL"; find . -maxdepth 5 -type d -name '*.xcframework'; exit 1; }
+          echo "MVK=$mvk" >> "$GITHUB_ENV"
+          curl -sSfL --retry 5 -o python.tar.gz "$PYTHON_APPLE"
+          echo "$PYTHON_APPLE_SHA256  python.tar.gz" | shasum -a 256 -c -
+          mkdir python && tar -xf python.tar.gz -C python
+          echo "PYXC=$PWD/python/Python.xcframework" >> "$GITHUB_ENV"
+
+      - name: Launcher frontend dependencies
+        working-directory: launcher
+        run: yarn install --immutable
+
+      - name: Build OpenRAC.app (rac2-ntsc)
+        run: |
+          python tools/build_ios.py --game rac2-ntsc --build-dir build/ios-rac2 \
+            --moltenvk "$MVK" --python-xcframework "$PYXC" --jobs 3 \
+            --bundle-id dev.openrac.rac2.ios
+
+      - name: Sign ad hoc and package the .ipa
+        run: |
+          app=build/ios-rac2/OpenRAC.app
+          [ -d "$app" ] || app=$(find build/ios-rac2 -name OpenRAC.app -type d | head -1)
+          for framework in "$app"/Frameworks/*.framework; do
+            codesign --force --sign - --timestamp=none "$framework"
+          done
+          find "$app" -name '*.dylib' -o -name '*.so' | while read -r lib; do
+            codesign --force --sign - --timestamp=none "$lib"
+          done
+          codesign --force --sign - --timestamp=none --entitlements port/ios/OpenRAC.entitlements "$app"
+          mkdir -p build/ipa/Payload
+          rm -rf build/ipa/Payload/* && cp -R "$app" build/ipa/Payload/
+          version="dev-${GITHUB_SHA::8}"
+          (cd build/ipa && zip -qry "OpenRAC_rac2-ntsc_${version}_ios.ipa" Payload)
+          # The app holds nothing of a disc.
+          if unzip -l build/ipa/*.ipa | grep -Ei "\.iso$|iso_data/"; then echo "the .ipa carries game data"; exit 1; fi
+          du -h build/ipa/*.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openrac-rac2-ios
+          path: build/ipa/*.ipa
+          if-no-files-found: error
