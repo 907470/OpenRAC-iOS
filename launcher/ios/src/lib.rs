@@ -3,7 +3,7 @@
 mod save_transfer;
 
 use openrac_launcher_core::{
-    catalog, config, controls, differences, discs, install, library, overrides, plugins, reports, saves,
+    catalog, config, controls, differences, discs, install, library, multiplayer, overrides, plugins, reports, saves,
 };
 use serde_json::{json, Value};
 use std::ffi::{c_char, CStr, CString};
@@ -196,6 +196,9 @@ pub unsafe extern "C" fn openrac_ios_launcher_init(
     config.root = Some(root);
     config.install_dir = Some(documents.join("OpenRAC"));
     config.setup_complete = true;
+    // The settings page refuses to save while the (hidden) multiplayer name is empty, as it is on a
+    // first start: give it a valid one, as the desktop launcher does.
+    multiplayer::settle(&mut config);
     config.developer = false;
     config.discord_rpc = false;
     config.check_updates = false;
