@@ -65,14 +65,35 @@ bool prepared(NSURL* folder, NSDictionary* engine) {
     );
 }
 
+// A plain-text record of every import step, kept in Files > OpenRAC > import-log.txt, so a failure
+// can be read (and sent) even when the page did not show it.
+static void import_log(NSString* line) {
+    NSURL* documents = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory
+                                                            inDomains:NSUserDomainMask].firstObject;
+    NSURL* folder = [documents URLByAppendingPathComponent:@"OpenRAC" isDirectory:YES];
+    [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
+    NSString* path = [folder URLByAppendingPathComponent:@"import-log.txt"].path;
+    NSString* stamped = [NSString stringWithFormat:@"%@  %@\n", [NSDate date], line];
+    NSFileHandle* h = [NSFileHandle fileHandleForWritingAtPath:path];
+    if (!h) {
+        [stamped writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        return;
+    }
+    [h seekToEndOfFile];
+    [h writeData:[stamped dataUsingEncoding:NSUTF8StringEncoding]];
+    [h closeFile];
+}
+
 - (void)setImportStatus:(NSString*)text {
     NSLog(@"OpenRAC import: %@", text);
+    import_log(text);
     if (self.importProgress) {
         self.importProgress(text);
     }
 }
 
 - (void)importSource:(NSURL*)source {
+    import_log([NSString stringWithFormat:@"Import requested: %@", source.path]);
     BOOL access = [source startAccessingSecurityScopedResource];
     NSNumber* isDirectory = nil;
     [source getResourceValue:&isDirectory forKey:NSURLIsDirectoryKey error:nil];
@@ -105,6 +126,7 @@ bool prepared(NSURL* folder, NSDictionary* engine) {
             @"Free some space in Files, then try again. No existing file was changed.",
             required / 1e9, freeBytes.unsignedLongLongValue / 1e9];
         if (self.importCompletion) {
+            import_log([@"Stopped: " stringByAppendingString:message]);
             self.importCompletion(NO, message);
             self.importCompletion = nil;
             self.importProgress = nil;
@@ -147,7 +169,11 @@ bool prepared(NSURL* folder, NSDictionary* engine) {
                   copied = [files copyItemAtURL:source toURL:target error:&error];
               }
           }
+          if (!copied) {
+              import_log([@"Moving the disc into place failed: " stringByAppendingString:error.localizedDescription ?: @"no message"]);
+          }
           if (copied && !openrac_import_cancelled()) {
+              import_log(@"Disc in place; starting the Python importer.");
               copied = openrac_prepare_disc(
                   staging,
                   self.engine,
@@ -198,6 +224,7 @@ bool prepared(NSURL* folder, NSDictionary* engine) {
             self.ready = copied;
         }
         NSLog(@"OpenRAC import: %@", copied ? @"The game is ready." : error.localizedDescription);
+        import_log(copied ? @"The game is ready." : [@"Stopped: " stringByAppendingString:error.localizedDescription ?: @"no message"]);
         UIApplication.sharedApplication.idleTimerDisabled = previousIdle;
       });
     });
