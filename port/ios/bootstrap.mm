@@ -135,9 +135,17 @@ bool prepared(NSURL* folder, NSDictionary* engine) {
                                     attributes:nil
                                          error:&error];
           if (copied) {
-              copied = [files copyItemAtURL:source
-                                      toURL:[isoFolder URLByAppendingPathComponent:@"disc.iso"]
-                                      error:&error];
+              // The picker already copied the file into this app's temporary folder: move it
+              // rather than hold a second 4 GB copy.
+              NSURL* target = [isoFolder URLByAppendingPathComponent:@"disc.iso"];
+              BOOL ours = [source.path hasPrefix:NSTemporaryDirectory()]
+                       || [source.path hasPrefix:NSHomeDirectory()];
+              copied = ours ? [files moveItemAtURL:source toURL:target error:&error]
+                            : [files copyItemAtURL:source toURL:target error:&error];
+              if (!copied && ours) {
+                  error = nil;
+                  copied = [files copyItemAtURL:source toURL:target error:&error];
+              }
           }
           if (copied && !openrac_import_cancelled()) {
               copied = openrac_prepare_disc(

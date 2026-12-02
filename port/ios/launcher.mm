@@ -162,7 +162,9 @@ NSString* json(id object) {
         // greyed out). The importer identifies the disc and explains a wrong one.
         UIDocumentPickerViewController* picker = [[UIDocumentPickerViewController alloc]
             initForOpeningContentTypes:@[folder ? UTTypeFolder : UTTypeItem]
-                                asCopy:NO];
+                                asCopy:!folder];
+        // A file is copied into the app by the system, so it works when the app was re-signed by a
+        // sideloading tool (no "fix file picker" setting) and needs no access to the original.
         picker.delegate = self;
         [self.owner presentViewController:picker animated:YES completion:nil];
         return;
