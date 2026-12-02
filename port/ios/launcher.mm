@@ -214,6 +214,10 @@ NSString* json(id object) {
                   @"detached": @NO,
                   @"output": self.data.path
               }];
+        // The page starts listening to this job only after it has the reply above; an import that
+        // fails at once (no space, a wrong disc, a Python error) reported before that was lost, which
+        // showed as "Nothing has been printed yet" after 0 s. Start a moment later.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         self.importDisc(
             source,
             ^(NSString* text) {
@@ -246,6 +250,7 @@ NSString* json(id object) {
                   }];
             }
         );
+        });
         return;
     }
     if ([command isEqualToString:@"cancel_job"]) {
