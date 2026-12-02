@@ -89,6 +89,21 @@ fn read_library(runtime: &Runtime) -> Result<Value, String> {
                 }
             }
             version.port_outdated = false;
+            if ready {
+                // The iOS importer writes the port's own files, not the desktop extractor's buildinfo.json
+                // and disc.iso, so say here that this disc is set up.
+                if let Some(state) = game.install.as_mut() {
+                    state.extracted = Some(openrac_launcher_core::install::BuildInfo {
+                        serial: String::new(),
+                        version: version.version.key.clone(),
+                        elf_sha1: String::new(),
+                        files: 0,
+                        image: String::new(),
+                    });
+                    state.decompiled = true;
+                    state.compiled = true;
+                }
+            }
         }
     }
     value(library)
