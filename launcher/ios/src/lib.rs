@@ -34,6 +34,17 @@ struct Runtime {
 }
 static RUNTIME: OnceLock<Mutex<Runtime>> = OnceLock::new();
 
+fn trace(runtime: &Runtime, line: &str) {
+    use std::io::Write;
+    let Some(folder) = runtime.config.install_dir.as_ref() else { return };
+    let _ = std::fs::create_dir_all(folder);
+    if let Ok(mut file) =
+        std::fs::OpenOptions::new().create(true).append(true).open(folder.join("launcher-log.txt"))
+    {
+        let _ = writeln!(file, "{line}");
+    }
+}
+
 fn value<T: serde::Serialize>(data: T) -> Result<Value, String> {
     serde_json::to_value(data).map_err(|e| e.to_string())
 }
@@ -102,7 +113,19 @@ fn command(runtime: &mut Runtime, name: &str, args: &Value) -> Result<Value, Str
             changed.check_updates = false;
             changed.check_mod_updates = false;
             changed.auto_update_mods = false;
-            config::save(&runtime.config_file, &changed)?;
+            let saved = config::save(&runtime.config_file, &changed);
+            // A plain-text record in Files > OpenRAC, so a setting that does not stick can be traced.
+            let reread = config::load(&runtime.config_file);
+            trace(
+                runtime,
+                &format!(
+                    "save_config: asked detailedGameLog={} written={} file now has detailedGameLog={}",
+                    changed.detailed_game_log,
+                    saved.is_ok(),
+                    reread.detailed_game_log
+                ),
+            );
+            saved?;
             runtime.config = changed;
             value(&runtime.config)
         }
