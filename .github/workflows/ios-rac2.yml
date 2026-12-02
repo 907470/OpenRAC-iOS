@@ -6,11 +6,20 @@ name: ios-rac2
 
 on:
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Going Commando release: ntsc2 (USA v2.00) or ntsc (USA v1.01)"
+        default: ntsc2
+        type: choice
+        options: [ntsc2, ntsc]
   push:
     branches: [rac2-ios]
 
 permissions:
   contents: read
+
+env:
+  RELEASE: ${{ inputs.release || 'ntsc2' }}
 
 concurrency:
   group: ios-rac2-${{ github.ref }}
@@ -38,7 +47,7 @@ jobs:
       - name: Going Commando's decomp, with OpenRAC's patches
         run: |
           git -c core.autocrlf=false submodule update --init --depth 1 games/rac2/decomp
-          python3 tools/sources.py apply rac2/ntsc
+          python3 tools/sources.py apply rac2/$RELEASE
 
       - uses: actions/setup-python@v5
         with:
@@ -80,9 +89,9 @@ jobs:
         working-directory: launcher
         run: yarn install --immutable
 
-      - name: Build OpenRAC.app (rac2-ntsc)
+      - name: Build OpenRAC.app (rac2-${{ env.RELEASE }})
         run: |
-          python tools/build_ios.py --game rac2-ntsc --build-dir build/ios-rac2 \
+          python tools/build_ios.py --game rac2-$RELEASE --build-dir build/ios-rac2 \
             --moltenvk "$MVK" --python-xcframework "$PYXC" --jobs 3 \
             --bundle-id dev.openrac.rac2.ios
 
@@ -100,7 +109,7 @@ jobs:
           mkdir -p build/ipa/Payload
           rm -rf build/ipa/Payload/* && cp -R "$app" build/ipa/Payload/
           version="dev-${GITHUB_SHA::8}"
-          (cd build/ipa && zip -qry "OpenRAC_rac2-ntsc_${version}_ios.ipa" Payload)
+          (cd build/ipa && zip -qry "OpenRAC_rac2-${RELEASE}_${version}_ios.ipa" Payload)
           # The app holds nothing of a disc.
           if unzip -l build/ipa/*.ipa | grep -Ei "\.iso$|iso_data/"; then echo "the .ipa carries game data"; exit 1; fi
           du -h build/ipa/*.ipa

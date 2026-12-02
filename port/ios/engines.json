@@ -8,5 +8,10 @@
     "key": "rac2/ntsc",
     "importer": "rac2",
     "readyFile": "port/ntsc/levels-21.json"
+  },
+  "rac2-ntsc2": {
+    "key": "rac2/ntsc2",
+    "importer": "rac2",
+    "readyFile": "port/ntsc2/levels-21.json"
   }
 }
