@@ -229,8 +229,8 @@ NSString* json(id object) {
                       payload:@{
                           @"type": @"output",
                           @"id": @(job),
-                          @"stream": @"stderr",
-                          @"line": error ?: @"Import failed"
+                          @"stream": @"stdout",
+                          @"line": [@"Stopped: " stringByAppendingString:error.length ? error : @"the import failed with no message."]
                       }];
               }
               self.importJob = 0;

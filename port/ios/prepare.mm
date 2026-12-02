@@ -123,7 +123,7 @@ bool openrac_prepare_disc(
                            code:2
                        userInfo:@{
                            NSLocalizedDescriptionKey: [NSString
-                               stringWithUTF8String:message ?: "L’importation du disque a échoué."]
+                               stringWithUTF8String:message ?: "Disc import failed."]
                        }];
         }
         Py_XDECREF(text);

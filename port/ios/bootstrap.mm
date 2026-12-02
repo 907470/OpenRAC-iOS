@@ -77,8 +77,8 @@ bool prepared(NSURL* folder, NSDictionary* engine) {
     NSNumber* isDirectory = nil;
     [source getResourceValue:&isDirectory forKey:NSURLIsDirectoryKey error:nil];
     if (isDirectory.boolValue && !prepared(source, self.engine)) {
-        NSString* message = @"Ce dossier ne contient pas les données préparées pour le moteur "
-                            @"inclus. Choisissez le dossier data de votre installation OpenRAC.";
+        NSString* message = @"This folder does not hold prepared data for the included engine. "
+                            @"Choose the data folder of your OpenRAC install.";
         if (self.importCompletion) {
             self.importCompletion(NO, message);
             self.importCompletion = nil;
@@ -100,9 +100,10 @@ bool prepared(NSURL* folder, NSDictionary* engine) {
         isDirectory.boolValue ? 6ULL * 1024 * 1024 * 1024
                               : 2 * sourceBytes.unsignedLongLongValue + 2ULL * 1024 * 1024 * 1024;
     if (freeBytes && freeBytes.unsignedLongLongValue < required) {
-        NSString* message =
-            @"Espace insuffisant pour importer et préparer ce jeu. Libérez de l’espace dans "
-            @"Fichiers, puis réessayez. Aucun fichier existant n’a été modifié.";
+        NSString* message = [NSString stringWithFormat:
+            @"Not enough free space to set this game up: it needs about %.1f GB free and this device has %.1f GB. "
+            @"Free some space in Files, then try again. No existing file was changed.",
+            required / 1e9, freeBytes.unsignedLongLongValue / 1e9];
         if (self.importCompletion) {
             self.importCompletion(NO, message);
             self.importCompletion = nil;
@@ -113,7 +114,7 @@ bool prepared(NSURL* folder, NSDictionary* engine) {
         }
         return;
     }
-    [self setImportStatus:@"Importation du jeu… Gardez l’application ouverte."];
+    [self setImportStatus:@"Importing the game… keep the app open."];
     BOOL previousIdle = UIApplication.sharedApplication.idleTimerDisabled;
     UIApplication.sharedApplication.idleTimerDisabled = YES;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
@@ -188,7 +189,7 @@ bool prepared(NSURL* folder, NSDictionary* engine) {
         } else {
             self.ready = copied;
         }
-        NSLog(@"OpenRAC import: %@", copied ? @"Le jeu est prêt." : error.localizedDescription);
+        NSLog(@"OpenRAC import: %@", copied ? @"The game is ready." : error.localizedDescription);
         UIApplication.sharedApplication.idleTimerDisabled = previousIdle;
       });
     });
