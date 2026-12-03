@@ -7,6 +7,8 @@
 #import "ios/prepare.h"
 #import "ios/save_transfer.h"
 #include "openrac_launcher.h"
+#import <AVFoundation/AVFoundation.h>
+#import <UserNotifications/UserNotifications.h>
 
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <WebKit/WebKit.h>
@@ -54,6 +56,67 @@ NSString* json(id object) {
 @property(nonatomic) NSInteger importJob;
 @property(nonatomic, strong) NSSet<NSString*>* engines;
 @end
+
+
+// Keeping a long import alive: iOS suspends a backgrounded app within seconds unless it is playing
+// audio, so a silent loop runs for the length of an import (UIBackgroundModes: audio). The screen
+// also stays awake, and a notification says when it ends.
+static AVAudioPlayer* keep_alive_player;
+static NSData* silent_wav(void) {
+    const uint32_t rate = 8000, samples = rate; // one second of silence
+    NSMutableData* d = [NSMutableData data];
+    auto u32 = [&](uint32_t v) { [d appendBytes:&v length:4]; };
+    auto u16 = [&](uint16_t v) { [d appendBytes:&v length:2]; };
+    [d appendBytes:"RIFF" length:4]; u32(36 + samples * 2); [d appendBytes:"WAVEfmt " length:8];
+    u32(16); u16(1); u16(1); u32(rate); u32(rate * 2); u16(2); u16(16);
+    [d appendBytes:"data" length:4]; u32(samples * 2);
+    [d increaseLengthBy:samples * 2];
+    return d;
+}
+static void keep_alive(BOOL on) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIApplication.sharedApplication.idleTimerDisabled = on;
+        if (on) {
+            NSError* error = nil;
+            AVAudioSession* session = AVAudioSession.sharedInstance;
+            [session setCategory:AVAudioSessionCategoryPlayback withOptions:AVAudioSessionCategoryOptionMixWithOthers error:&error];
+            [session setActive:YES error:&error];
+            keep_alive_player = [[AVAudioPlayer alloc] initWithData:silent_wav() error:&error];
+            keep_alive_player.numberOfLoops = -1;
+            keep_alive_player.volume = 0;
+            [keep_alive_player play];
+            [UNUserNotificationCenter.currentNotificationCenter
+                requestAuthorizationWithOptions:UNAuthorizationOptionAlert completionHandler:^(BOOL, NSError*) {}];
+        } else {
+            [keep_alive_player stop];
+            keep_alive_player = nil;
+            [AVAudioSession.sharedInstance setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];
+        }
+    });
+}
+static void notify_done(NSString* body) {
+    UNMutableNotificationContent* c = [[UNMutableNotificationContent alloc] init];
+    c.title = @"OpenRAC";
+    c.body = body;
+    [UNUserNotificationCenter.currentNotificationCenter
+        addNotificationRequest:[UNNotificationRequest requestWithIdentifier:@"openrac-import" content:c trigger:nil]
+         withCompletionHandler:nil];
+}
+// The newest line of Files > OpenRAC > import-log.txt, without its time stamp.
+static NSString* last_import_line(void) {
+    NSURL* documents = [NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+    NSString* path = [documents.path stringByAppendingPathComponent:@"OpenRAC/import-log.txt"];
+    NSFileHandle* h = [NSFileHandle fileHandleForReadingAtPath:path];
+    if (!h) return nil;
+    unsigned long long size = [h seekToEndOfFile];
+    [h seekToFileOffset:size > 4096 ? size - 4096 : 0];
+    NSString* tail = [[NSString alloc] initWithData:[h readDataToEndOfFile] encoding:NSUTF8StringEncoding];
+    [h closeFile];
+    NSString* line = [[tail componentsSeparatedByString:@"\n"]
+        filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"length > 0"]].lastObject;
+    NSRange gap = [line rangeOfString:@"  "];
+    return gap.location == NSNotFound ? line : [line substringFromIndex:gap.location + 2];
+}
 
 @implementation OpenRACWebBridge
 
@@ -217,6 +280,23 @@ NSString* json(id object) {
         // The page starts listening to this job only after it has the reply above; an import that
         // fails at once (no space, a wrong disc, a Python error) reported before that was lost, which
         // showed as "Nothing has been printed yet" after 0 s. Start a moment later.
+        keep_alive(YES);
+        __block NSString* shown = nil;
+        dispatch_source_t ticker = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+        dispatch_source_set_timer(ticker, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), 2 * NSEC_PER_SEC, NSEC_PER_SEC / 4);
+        dispatch_source_set_event_handler(ticker, ^{
+          if (self.importJob != job) {
+              dispatch_source_cancel(ticker);
+              return;
+          }
+          NSString* line = last_import_line();
+          if (line.length && ![line isEqualToString:shown]) {
+              shown = line;
+              [self emit:@"job-output"
+                  payload:@{@"type": @"output", @"id": @(job), @"stream": @"stdout", @"line": line}];
+          }
+        });
+        dispatch_resume(ticker);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         self.importDisc(
             source,
@@ -240,6 +320,8 @@ NSString* json(id object) {
                       }];
               }
               self.importJob = 0;
+              keep_alive(NO);
+              notify_done(success ? @"Your game is ready to play." : @"The disc import stopped. Open OpenRAC to see why.");
               [self emit:@"job-exit"
                   payload:@{
                       @"type": @"exit",

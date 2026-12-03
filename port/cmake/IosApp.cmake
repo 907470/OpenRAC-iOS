@@ -42,7 +42,7 @@ function(openrac_ios_app target)
   target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/../launcher/ios/include")
   target_include_directories(${target} SYSTEM PRIVATE "${python_framework}/Headers")
   target_link_libraries(${target} PRIVATE "-framework UIKit" "-framework GameController" "-framework UniformTypeIdentifiers" "-framework WebKit"
-    "-framework Security" "${python_framework}" "${OPENRAC_IOS_LAUNCHER_LIBRARY}")
+    "-framework Security" "-framework AVFoundation" "-framework UserNotifications" "${python_framework}" "${OPENRAC_IOS_LAUNCHER_LIBRARY}")
   file(GLOB_RECURSE launcher_resources CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/../launcher/dist/*")
   file(GLOB_RECURSE import_resources CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/ios/*.py"
     "${PROJECT_SOURCE_DIR}/../extractor/*.py" "${PROJECT_SOURCE_DIR}/../tools/openrac_common/*.py"
