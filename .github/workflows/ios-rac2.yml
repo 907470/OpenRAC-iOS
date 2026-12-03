@@ -7,6 +7,11 @@ name: ios-rac2
 on:
   workflow_dispatch:
     inputs:
+      game:
+        description: "Which game: rac2 (Going Commando) or rac1 (Ratchet & Clank, USA)"
+        default: rac2
+        type: choice
+        options: [rac2, rac1]
       release:
         description: "Going Commando release: ntsc2 (USA v2.00) or ntsc (USA v1.01)"
         default: ntsc2
@@ -19,6 +24,7 @@ permissions:
   contents: read
 
 env:
+  GAME: ${{ inputs.game || 'rac2' }}
   RELEASE: ${{ inputs.release || 'ntsc2' }}
 
 concurrency:
@@ -46,8 +52,13 @@ jobs:
 
       - name: Going Commando's decomp, with OpenRAC's patches
         run: |
-          git -c core.autocrlf=false submodule update --init --depth 1 games/rac2/decomp
-          python3 tools/sources.py apply rac2/$RELEASE
+          if [ "$GAME" = rac1 ]; then
+            RELEASE=ntsc; echo "RELEASE=ntsc" >> "$GITHUB_ENV"
+            git -c core.autocrlf=false submodule update --init --depth 1 games/rac1/ntsc-decomp
+          else
+            git -c core.autocrlf=false submodule update --init --depth 1 games/rac2/decomp
+          fi
+          python3 tools/sources.py apply $GAME/$RELEASE
 
       - uses: actions/setup-python@v5
         with:
@@ -91,9 +102,9 @@ jobs:
 
       - name: Build OpenRAC.app (rac2-${{ env.RELEASE }})
         run: |
-          python tools/build_ios.py --game rac2-$RELEASE --build-dir build/ios-rac2 \
+          python tools/build_ios.py --game $GAME-$RELEASE --build-dir build/ios-rac2 \
             --moltenvk "$MVK" --python-xcframework "$PYXC" --jobs 3 \
-            --bundle-id dev.openrac.rac2.ios
+            --bundle-id dev.openrac.$GAME.ios
 
       - name: Sign ad hoc and package the .ipa
         run: |
@@ -112,13 +123,13 @@ jobs:
           mkdir -p build/ipa/Payload
           rm -rf build/ipa/Payload/* && cp -R "$app" build/ipa/Payload/
           version="dev-${GITHUB_SHA::8}"
-          (cd build/ipa && zip -qry "OpenRAC_rac2-${RELEASE}_${version}_ios.ipa" Payload)
+          (cd build/ipa && zip -qry "OpenRAC_${GAME}-${RELEASE}_${version}_ios.ipa" Payload)
           # The app holds nothing of a disc.
           if unzip -l build/ipa/*.ipa | grep -Ei "\.iso$|iso_data/"; then echo "the .ipa carries game data"; exit 1; fi
           du -h build/ipa/*.ipa
 
       - uses: actions/upload-artifact@v4
         with:
-          name: openrac-rac2-ios
+          name: openrac-${{ env.GAME }}-${{ env.RELEASE }}-ios
           path: build/ipa/*.ipa
           if-no-files-found: error
