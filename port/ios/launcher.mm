@@ -61,6 +61,9 @@ NSString* json(id object) {
 // Keeping a long import alive: iOS suspends a backgrounded app within seconds unless it is playing
 // audio, so a silent loop runs for the length of an import (UIBackgroundModes: audio). The screen
 // also stays awake, and a notification says when it ends.
+extern "C" void openrac_activity_start(const char* title);
+extern "C" void openrac_activity_update(const char* line);
+extern "C" void openrac_activity_end(const char* line, bool failed);
 static AVAudioPlayer* keep_alive_player;
 static NSData* silent_wav(void) {
     const uint32_t rate = 8000, samples = rate; // one second of silence
@@ -77,6 +80,7 @@ static void keep_alive(BOOL on) {
     dispatch_async(dispatch_get_main_queue(), ^{
         UIApplication.sharedApplication.idleTimerDisabled = on;
         if (on) {
+            openrac_activity_start("Setting up from your disc");
             NSError* error = nil;
             AVAudioSession* session = AVAudioSession.sharedInstance;
             [session setCategory:AVAudioSessionCategoryPlayback withOptions:AVAudioSessionCategoryOptionMixWithOthers error:&error];
@@ -292,6 +296,7 @@ static NSString* last_import_line(void) {
           NSString* line = last_import_line();
           if (line.length && ![line isEqualToString:shown]) {
               shown = line;
+              openrac_activity_update(line.UTF8String);
               [self emit:@"job-output"
                   payload:@{@"type": @"output", @"id": @(job), @"stream": @"stdout", @"line": line}];
           }
@@ -321,6 +326,7 @@ static NSString* last_import_line(void) {
               }
               self.importJob = 0;
               keep_alive(NO);
+              openrac_activity_end(success ? "Your game is ready to play." : "Stopped. Open OpenRAC to see why.", !success);
               notify_done(success ? @"Your game is ready to play." : @"The disc import stopped. Open OpenRAC to see why.");
               [self emit:@"job-exit"
                   payload:@{

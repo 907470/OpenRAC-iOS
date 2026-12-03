@@ -39,6 +39,17 @@ function(openrac_ios_app target)
   target_sources(${target} PRIVATE "${PROJECT_SOURCE_DIR}/ios/bootstrap.mm" "${PROJECT_SOURCE_DIR}/ios/prepare.mm" "${PROJECT_SOURCE_DIR}/ios/launcher.mm" "${PROJECT_SOURCE_DIR}/ios/controller.mm" "${PROJECT_SOURCE_DIR}/ios/save_transfer.mm")
   set_source_files_properties("${PROJECT_SOURCE_DIR}/ios/bootstrap.mm" "${PROJECT_SOURCE_DIR}/ios/prepare.mm" "${PROJECT_SOURCE_DIR}/ios/launcher.mm" "${PROJECT_SOURCE_DIR}/ios/controller.mm" "${PROJECT_SOURCE_DIR}/ios/save_transfer.mm"
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  # The Live Activity for a disc import: a small Swift library the app calls, and the widget extension.
+  execute_process(COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/ios/build_activity.py" lib
+    --out "${CMAKE_BINARY_DIR}/ios-activity" COMMAND_ERROR_IS_FATAL ANY)
+  file(READ "${CMAKE_BINARY_DIR}/ios-activity/link.txt" activity_paths)
+  string(STRIP "${activity_paths}" activity_paths)
+  set(activity_link)
+  foreach(path IN LISTS activity_paths)
+    list(APPEND activity_link "-L${path}")
+  endforeach()
+  target_link_libraries(${target} PRIVATE "${CMAKE_BINARY_DIR}/ios-activity/libopenrac_activity.a" ${activity_link}
+    "-framework ActivityKit")
   target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/../launcher/ios/include")
   target_include_directories(${target} SYSTEM PRIVATE "${python_framework}/Headers")
   target_link_libraries(${target} PRIVATE "-framework UIKit" "-framework GameController" "-framework UniformTypeIdentifiers" "-framework WebKit"
@@ -68,6 +79,8 @@ function(openrac_ios_app target)
     COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_BUNDLE_DIR:${target}>/Frameworks"
     COMMAND "${CMAKE_COMMAND}" -E copy_directory "${OPENRAC_IOS_MOLTENVK_FRAMEWORK}"
             "$<TARGET_BUNDLE_DIR:${target}>/Frameworks/MoltenVK.framework"
+    COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/ios/build_activity.py" extension
+            --app "$<TARGET_BUNDLE_DIR:${target}>" --bundle-id "${OPENRAC_IOS_BUNDLE_ID}"
     COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/ios/package.py"
             "$<TARGET_BUNDLE_DIR:${target}>" "${CMAKE_BINARY_DIR}" "${OPENRAC_IOS_PYTHON_XCFRAMEWORK}"
             "${OPENRAC_IOS_MOLTENVK_FRAMEWORK}"

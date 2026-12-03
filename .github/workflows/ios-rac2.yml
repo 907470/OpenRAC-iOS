@@ -102,6 +102,9 @@ jobs:
           for framework in "$app"/Frameworks/*.framework; do
             codesign --force --sign - --timestamp=none "$framework"
           done
+          for ext in "$app"/PlugIns/*.appex; do
+            [ -d "$ext" ] && codesign --force --sign - --timestamp=none "$ext"
+          done
           find "$app" -name '*.dylib' -o -name '*.so' | while read -r lib; do
             codesign --force --sign - --timestamp=none "$lib"
           done
